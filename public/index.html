@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1424" id="metaTheme">
+<title>Motorsport Quiz</title>
+<script>try{var __t=localStorage.getItem("mq_theme");if(__t&&/^[a-z0-9-]+$/.test(__t))document.documentElement.setAttribute("data-theme",__t)}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700;1,800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<!--
+GEREKLİ EK YAPILANDIRMA
+1) Takvim: F1 canlı olarak Jolpica-F1 API'den (api.jolpi.ca) gelir. F2, F3, F4, WEC, ELMS, ALMS, IMSA, GTWC ve
+   Porsche Supercup için ücretsiz/resmi bir tarayıcı API'si yoktur. Bu seriler Firestore "races" koleksiyonundan okunur
+   (alanlar: series, name, circuit, country, start [ISO metin veya Timestamp], dur [saat], sessions [{n, t}]).
+   Koleksiyonu bir Cloud Function veya elle doldur. Veri yoksa uygulama bunu açıkça belirtir, uydurma tarih göstermez.
+2) Logolar: assets/logos/<seri-id>.png dosyalarından okunur (f1, f2, f3, f4, wec, elms, alms, gtwc, imsa, psc).
+   Dosya yoksa kısaltma rozeti görünür. Yeni logo eklemek için dosyayı aynı adla klasöre koymak yeterlidir.
+5) Firestore races: start ve sessions[].t alanları saat dilimi içeren ISO metin (örn. 2027-03-14T05:00:00Z) veya Timestamp olmalı.
+   Saat dilimsiz metinler yanlış saat göstermemek için atlanır. İsteğe bağlı alanlar: round (sayı), season (örn. "2027").
+6) Geri bildirim: Firestore "feedback" koleksiyonuna yazılır. Kural örneği:
+   match /feedback/{id} { allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && request.resource.data.message.size() <= 1000; allow read, update, delete: if false; }
+7) PitCoin: Profilde users/{uid}.pitcoin (sayı) alanı okunur. Uygulamada henüz PitCoin kazandıran bir sistem yoktur; alan yoksa bakiye 0 görünür.
+3) Firebase Storage: profil/banner için kurallar: match /users/{uid}/{f} { allow read: if true; allow write: if request.auth.uid == uid && request.resource.size < 3*1024*1024; }
+4) Güvenli XP/puan: Bu dosyada XP ve puan istemciden yazılır; kötü niyetli kullanıcı değiştirebilir. Gerçek koruma için puan/XP
+   yazımını Cloud Function'a taşı ve Firestore kurallarında users/{uid} için points, xp, eventsJoined alanlarının istemciden yazımını engelle.
+-->
+<style>
+:root{--bg:#0b1424;--panel:#131f36;--panel2:#1a2a47;--line:#273a5e;--tx:#eef2fa;--mu:#8fa0bf;--ac:#ffd400;--pu:#b657f5;--gr:#2fe37a;--rd:#ff4d4d;--act:#ffd400;--grt:#2fe37a;--put:#b657f5;--mu2:#8fa0bf;--navbg:#0e1a30f2;--scA:#17264a;--scB:#101b33;--noteBg:#2a2410;--noteBd:#6b5a14;--noteTx:#ffe48a;--badBg:#2c141a;--badBd:#7a2a38;--badTx:#ffb3bd;--okBg:#12362a;--noBg:#3a1a22;--meBg:#1d2c4d;--banA:#16284a;--banB:#0e1a30;--banC:#3a3108;color-scheme:dark;
+--hd:'Barlow Condensed','Arial Narrow',Impact,sans-serif;--bd:'Barlow',system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--tx);font:500 15px/1.45 var(--bd);overflow-x:hidden}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+body.gate{padding-bottom:0}body.gate header,body.gate nav{display:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
+h1,h2,h3{font-family:var(--hd);font-style:italic;font-weight:800;letter-spacing:.01em;line-height:1}
+header{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.logo{font:italic 800 24px var(--hd);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.logo i{display:inline-block;width:22px;height:22px;background:repeating-conic-gradient(#fff 0 25%,#0b1424 0 50%) 0 0/11px 11px;border:1px solid var(--line)}
+.logo b{color:var(--act)}
+.hbtn{background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:5px 12px 5px 5px;display:flex;align-items:center;gap:8px;font-weight:600;max-width:58vw}
+.hbtn span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.av{width:28px;height:28px;border-radius:50%;background:var(--ac);color:#000;display:grid;place-items:center;font:800 15px var(--hd);overflow:hidden;flex:none}
+.av img{width:100%;height:100%;object-fit:cover}
+main{padding:16px;max-width:640px;margin:0 auto;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+section{margin-bottom:22px}
+h2{font-size:28px;margin-bottom:12px}h3{font-size:20px}
+.sub{color:var(--mu);font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.stack>*+*{margin-top:10px}
+.btn{background:var(--ac);color:#000;border:0;border-radius:8px;padding:11px 16px;font-weight:700}
+.btn.ghost{background:transparent;color:var(--tx);border:1px solid var(--line)}
+.btn.full{width:100%}.btn.sm{padding:7px 12px;font-size:13px}
+.btn:active,.opt:active,.tile:active{transform:scale(.98)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:left;display:flex;flex-direction:column;gap:6px;min-width:0}
+.row{display:flex;align-items:center;gap:12px}.row .grow{flex:1;min-width:0}
+.badge{flex:none;width:46px;height:46px;border-radius:10px;display:grid;place-items:center;font:italic 800 17px var(--hd);color:#000;overflow:hidden;letter-spacing:.02em}
+.badge img{width:100%;height:100%;object-fit:contain;background:#fff;padding:4px}
+.chip{display:inline-block;border-radius:4px;padding:2px 7px;font-size:11px;font-weight:700;color:#000}
+.pill{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:6px;scrollbar-width:none}
+.pill button{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:6px 14px;font-weight:600;font-size:13px}
+.pill button.on{background:var(--ac);color:#000;border-color:var(--ac)}
+.race{border-left:4px solid var(--line)}
+.race.done{opacity:.6}
+.cdn{font:italic 800 24px var(--hd);color:var(--act);margin-top:8px}
+.cdn.live{color:var(--grt)}.cdn.end{color:var(--mu);font-size:18px}
+.ses{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.note{background:var(--noteBg);border:1px solid var(--noteBd);color:var(--noteTx);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.note.bad{background:var(--badBg);border-color:var(--badBd);color:var(--badTx)}
+.opt{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:11px 12px;margin-top:8px}
+.opt.ok{border-color:var(--gr);background:var(--okBg)}.opt.no{border-color:var(--rd);background:var(--noBg)}
+.lb{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.lb:last-child{border:0}.lb .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb.me{background:var(--meBg)}
+.pos{width:28px;font:italic 800 22px var(--hd);text-align:center;flex:none}
+.p1{color:var(--put)}.p2{color:var(--grt)}.p3{color:var(--act)}
+.pts{font:italic 800 20px var(--hd);color:var(--act)}
+.car{height:92px;border-radius:8px;position:relative;overflow:hidden;display:flex;align-items:flex-end;padding:8px;width:100%}
+.car::before{content:"";position:absolute;left:12%;right:12%;bottom:26px;height:26px;background:rgba(0,0,0,.45);border-radius:40px 70px 10px 10px / 60px 90px 10px 10px}
+.car.own{outline:2px solid var(--gr)}
+input,select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:8px;font-size:16px}
+input:focus,button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.gatebox{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 18px calc(24px + env(safe-area-inset-bottom));max-width:440px;margin:0 auto}
+.gatebox .logo{font-size:34px;margin-bottom:6px}
+.gatebox .logo i{width:30px;height:30px;background-size:15px 15px}
+.err{color:var(--rd);font-size:13px;min-height:18px;margin:4px 0 8px;word-break:break-word}
+.banner{height:140px;border-radius:12px 12px 0 0;background:linear-gradient(120deg,var(--banA),var(--banB) 55%,var(--banC));background-size:cover;background-position:center;position:relative}
+.banner button{position:absolute;right:10px;top:10px}
+.pavatar{width:84px;height:84px;border-radius:50%;border:4px solid var(--panel);background:var(--ac);color:#000;display:grid;place-items:center;font:800 40px var(--hd);overflow:hidden;margin-top:-42px;position:relative}
+.pavatar img{width:100%;height:100%;object-fit:cover}
+.pbody{background:var(--panel);border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:0 16px 16px}
+.bar{height:10px;background:var(--panel2);border-radius:6px;overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ac),#ff9d00);border-radius:6px;transition:width .5s}
+.stat{text-align:center}.stat b{display:block;font:italic 800 30px var(--hd);color:var(--act)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--navbg);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;padding:9px 0 8px;color:var(--mu);display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;border-top:3px solid transparent}
+nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--act);border-top-color:var(--ac)}
+#toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;z-index:50;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}
+#toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ===== Seri kartları, seri / takvim / hafta sonu sayfaları ===== */
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.scard{position:relative;display:flex;flex-direction:column;gap:10px;text-align:left;background:linear-gradient(160deg,var(--scA),var(--scB));border:1px solid var(--line);border-radius:10px;padding:10px 10px 12px 13px;min-height:132px;overflow:hidden;transition:transform .15s,border-color .15s}
+.scard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--sc)}
+.scard:hover,.scard:active{border-color:var(--sc);transform:translateY(-2px)}
+.splate{background:#fff;border-radius:8px;height:68px;display:grid;place-items:center;padding:8px;color:#0b1424;font:italic 800 24px var(--hd);overflow:hidden}
+.splate img{max-width:100%;max-height:100%;object-fit:contain}
+.sname{font:italic 800 17px/1.1 var(--hd);letter-spacing:.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.2em}
+.shead{display:flex;gap:14px;align-items:center;margin:2px 0 16px}
+.shead .splate{width:104px;flex:none}
+.back{background:none;border:0;color:var(--act);font-weight:700;padding:4px 0 12px;font-size:15px}
+.sec{font-size:18px;margin:0 0 10px;color:var(--mu);text-transform:uppercase;letter-spacing:.06em}
+.calcard{width:100%;display:flex;align-items:center;gap:12px;text-align:left;background:var(--panel2);border:1px solid var(--ac);border-radius:10px;padding:14px;margin-top:12px;transition:transform .15s}
+.calcard:active{transform:scale(.98)}
+.calcard i{color:var(--act);font-style:normal;font-size:26px;line-height:1}
+.crow{width:100%;text-align:left;display:flex;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;transition:border-color .15s}
+.crow:active{border-color:var(--ac)}
+.crow.done{opacity:.65}
+.rnd{flex:none;width:44px;text-align:center;font:italic 800 20px var(--hd);color:var(--act)}
+.st-up{background:var(--ac)}.st-live{background:var(--gr)}.st-done{background:var(--mu2)}
+.wses{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.wses .grow{flex:1;min-width:0}
+.wses .t{font:italic 800 22px var(--hd);color:var(--act);text-align:right}
+.wses.past .t{color:var(--mu)}
+.nsc .cdn{margin-top:4px}
+.upl{margin-top:10px}
+
+/* ===== Beyaz tema (yeni tema eklemek için aynı değişkenleri [data-theme="ad"] altında tanımla) ===== */
+[data-theme="light"]{--bg:#f2f5fa;--panel:#ffffff;--panel2:#e8edf6;--line:#cfd8e8;--tx:#0b1424;--mu:#58667f;--ac:#ffd400;--act:#8a6a00;--gr:#1faa5f;--grt:#12804a;--pu:#a23fe0;--put:#8528c4;--rd:#d62839;--mu2:#8fa0bf;--navbg:rgba(255,255,255,.95);--scA:#ffffff;--scB:#eaf0fa;--noteBg:#fff6d6;--noteBd:#e0c45c;--noteTx:#5c4800;--badBg:#ffe5e9;--badBd:#e29aa6;--badTx:#8a1f33;--okBg:#dcf6e7;--noBg:#ffe3e8;--meBg:#e3ebfb;--banA:#dfe8f8;--banB:#f4f7fc;--banC:#f0e2a0;color-scheme:light}
+
+/* ===== Profil ve ayarlar ===== */
+textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:8px;font-size:16px;font-family:inherit;color:inherit;resize:vertical;min-height:120px}
+textarea:focus{outline:2px solid var(--ac);outline-offset:2px}
+label.fl{display:block;font-size:13px;color:var(--mu);margin:6px 0 4px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:2px 0 4px}
+.coin{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:3px 10px 3px 4px;font-size:13px}
+.coinic{width:18px;height:18px}
+.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.setcard,.srow{width:100%;display:flex;align-items:center;gap:14px;text-align:left;border-radius:10px;padding:14px;transition:transform .15s,border-color .15s}
+.setcard{background:var(--panel2);border:1px solid var(--ac);margin:12px 0 18px}
+.srow{background:var(--panel);border:1px solid var(--line)}
+.setcard:active,.srow:active{transform:scale(.98)}
+.setcard .grow,.srow .grow{flex:1;min-width:0}
+.setcard .ic,.srow .ic{color:var(--act)}
+.setcard i,.srow i{font-style:normal;font-size:26px;line-height:1;color:var(--act)}
+.btn .ic{width:18px;height:18px;vertical-align:-4px;margin-right:6px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.kv:first-child{border-top:0}
+.kv b{text-align:right;word-break:break-word}
+.okmsg{color:var(--grt);font-size:13px;min-height:18px;margin:4px 0 8px}
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.topt{border:2px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);text-align:left}
+.topt.on{border-color:var(--ac)}
+.tprev{height:56px;border-radius:6px;margin-bottom:8px;border:1px solid #8a94a8;display:flex;gap:5px;padding:7px}
+.tprev i{flex:1;border-radius:3px}
+.ach{display:flex;gap:12px;align-items:center}
+.achico{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;font-size:24px;background:var(--panel2);flex:none}
+.ach.lock .achico{filter:grayscale(1);opacity:.5}
+.ach .bar{margin:6px 0 2px}
+details.faq{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 14px}
+details.faq+details.faq{margin-top:8px}
+details.faq summary{padding:13px 0;font-weight:600;cursor:pointer;list-style:none}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary::after{content:"+";float:right;color:var(--act);font-weight:800}
+details.faq[open] summary::after{content:"–"}
+details.faq p{padding:0 0 13px;color:var(--mu);font-size:14px}
+.modal{position:fixed;inset:0;background:rgba(5,10,20,.6);z-index:100;display:grid;place-items:center;padding:20px}
+.mbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;max-width:360px;width:100%}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><i></i>MOTORSPORT<b>QUIZ</b></div>
+  <button class="hbtn" id="hdrUser" aria-label="Profil"></button>
+</header>
+<main id="app"></main>
+<nav id="nav">
+  <button data-v="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10H3z"/></svg>Ana Sayfa</button>
+  <button data-v="calendar"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Takvim</button>
+  <button data-v="events"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3"/></svg>Etkinlikler</button>
+  <button data-v="garage"><svg viewBox="0 0 24 24"><path d="M3 15l2-6h14l2 6v4H3zM3 15h18"/><circle cx="7.5" cy="17" r="1"/><circle cx="16.5" cy="17" r="1"/></svg>Koleksiyonum</button>
+  <button data-v="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profil</button>
+</nav>
+<div id="toast"></div>
+<input type="file" id="fileAvatar" accept="image/*" hidden>
+<input type="file" id="fileBanner" accept="image/*" hidden>
+
+<script type="module">
+import {
+  initializeApp
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  serverTimestamp,
+  increment,
+  collection,
+  query,
+  orderBy,
+  limit,
+  getDocs,
+  addDoc
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+import {
+  getStorage,
+  ref as sRef,
+  uploadBytes,
+  getDownloadURL
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-storage.js";
+
+
+// FIREBASE AYARLARI
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAslquis7SJAWNYLRjb8-Wlm7wZWfRCe74",
+  authDomain: "motorsport-quiz.firebaseapp.com",
+  projectId: "motorsport-quiz",
+  storageBucket: "motorsport-quiz.firebasestorage.app",
+  messagingSenderId: "776515189534",
+  appId: "1:776515189534:web:7a675861c4341351dbe70f",
+  measurementId: "G-WMKH85J21Z"
+};
+
+
+// FIREBASE BAĞLANTISI
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+const provider = new GoogleAuthProvider();
+
+
+/* ====== SERİLER ====== */
+// Logolar: assets/logos/<seri-id>.png (dosya yoksa kısaltma rozeti gösterilir)
+const SERIES = [
+  { id: "f1", n: "Formula 1", card: "Formula 1", s: "F1", org: "FIA / Formula One Group", c: "#ff4d4d", src: "api" },
+  { id: "f2", n: "Formula 2", card: "Formula 2", s: "F2", org: "FIA / Formula One Group", c: "#4da3ff" },
+  { id: "f3", n: "Formula 3", card: "Formula 3", s: "F3", org: "FIA / Formula One Group", c: "#2fe37a" },
+  { id: "f4", n: "Formula 4", card: "Formula 4", s: "F4", org: "FIA tescilli ulusal şampiyonalar", c: "#ff8a1f" },
+  { id: "wec", n: "FIA World Endurance Championship", card: "FIA WEC", s: "WEC", org: "FIA / ACO", c: "#2fe37a" },
+  { id: "elms", n: "European Le Mans Series", card: "European Le Mans Series", s: "ELMS", org: "ACO", c: "#4da3ff" },
+  { id: "alms", n: "Asian Le Mans Series", card: "Asian Le Mans Series", s: "ALMS", org: "ACO", c: "#ffd400" },
+  { id: "gtwc", n: "GT World Challenge", card: "GT World Challenge", s: "GTWC", org: "SRO Motorsports Group", c: "#ffd400" },
+  { id: "imsa", n: "IMSA WeatherTech SportsCar Championship", card: "IMSA WeatherTech", s: "IMSA", org: "IMSA (ABD)", c: "#ff4d4d" },
+  { id: "psc", n: "Porsche Mobil 1 Supercup", card: "Porsche Mobil 1 Supercup", s: "PSC", org: "Porsche AG", c: "#b657f5" }
+];
+const serie = id => SERIES.find(s => s.id === id) || { id, n: id, card: id, s: "?", org: "", c: "#8fa0bf" };
+const FLAGS = { "Australia": "🇦🇺", "China": "🇨🇳", "Japan": "🇯🇵", "Bahrain": "🇧🇭", "Saudi Arabia": "🇸🇦", "USA": "🇺🇸", "United States": "🇺🇸", "Italy": "🇮🇹", "Monaco": "🇲🇨", "Spain": "🇪🇸", "Canada": "🇨🇦", "Austria": "🇦🇹", "UK": "🇬🇧", "United Kingdom": "🇬🇧", "Great Britain": "🇬🇧", "Hungary": "🇭🇺", "Belgium": "🇧🇪", "Netherlands": "🇳🇱", "Azerbaijan": "🇦🇿", "Singapore": "🇸🇬", "Mexico": "🇲🇽", "Brazil": "🇧🇷", "Qatar": "🇶🇦", "UAE": "🇦🇪", "United Arab Emirates": "🇦🇪", "Germany": "🇩🇪", "France": "🇫🇷", "Portugal": "🇵🇹", "Turkey": "🇹🇷", "Malaysia": "🇲🇾", "Argentina": "🇦🇷", "Thailand": "🇹🇭" };
+const flag = c => FLAGS[c] || "🏁";
+
+/* ====== İÇERİK (kendi uygulama içeriğin) ====== */
+const CARS = [
+  { id: "c1", n: "Porsche 911 GT3 R", s: "GT3", hp: 565, a: "#ffd400", b: "#7a5d00" },
+  { id: "c2", n: "Ferrari 499P", s: "Hypercar", hp: 680, a: "#ff4d4d", b: "#6b1111" },
+  { id: "c3", n: "Toyota GR010", s: "Hypercar", hp: 680, a: "#eef2fa", b: "#444b5a" },
+  { id: "c4", n: "Mercedes-AMG GT3", s: "GT3", hp: 550, a: "#2fe37a", b: "#0c4a2a" },
+  { id: "c5", n: "Gen3 Formula E", s: "Elektrikli", hp: 470, a: "#b657f5", b: "#3d1763" },
+  { id: "c6", n: "Hyundai i20 N Rally1", s: "Ralli", hp: 500, a: "#4da3ff", b: "#103a6e" }
+];
+const QUIZ = [
+  { q: "Le Mans 24 Saat hangi ülkede yapılır?", o: ["İtalya", "Fransa", "Belçika", "Almanya"], a: 1 },
+  { q: "Formula 1'de pole pozisyonu neyi ifade eder?", o: ["En hızlı tur", "Sıralamada ilk sıra", "Pit hızı", "Yarış galibi"], a: 1 },
+  { q: "MotoGP'de kullanılan ana lastik üreticisi hangisidir?", o: ["Pirelli", "Michelin", "Bridgestone", "Goodyear"], a: 1 },
+  { q: "Formula E araçları hangi enerjiyle çalışır?", o: ["Hidrojen", "Elektrik", "Etanol", "Dizel"], a: 1 },
+  { q: "Hangisi bir ralli serisidir?", o: ["WEC", "WRC", "IMSA", "DTM"], a: 1 }
+];
+
+/* ====== YARDIMCILAR ====== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const ls = {
+  get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+const fmt = t => new Date(t).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const fmtD = t => new Date(t).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+const when = r => r.noTime ? fmtD(r.start) + " (saat bilgisi yok)" : fmt(r.start);
+function toast(m) {
+  const t = $("#toast"); t.textContent = m; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2800);
+}
+const setErr = m => { const e = $("#err"); if (e) e.textContent = m; };
+const logoImg = x => `<img src="assets/logos/${x.id}.png" alt="${esc(x.n)}" loading="lazy" onerror="this.outerHTML='${x.s}'">`;
+const badge = s => { const x = serie(s); return `<span class="badge" style="background:${x.c}">${logoImg(x)}</span>`; };
+
+/* ---- Saat dilimi ve hafta sonu yardımcıları ----
+   Bütün zamanlar UTC epoch (ms) olarak saklanır; yalnızca ekranda cihazın saat dilimine çevrilir (ikinci kez çevrilmez). */
+const seasonOf = r => String(r.season || new Date(r.start).getUTCFullYear());
+const fmtTime = t => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+const fmtDay = t => new Date(t).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long" });
+function fmtRange(a, b) {
+  try { return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).formatRange(new Date(a), new Date(b)); }
+  catch { return fmtD(a); }
+}
+function cdText(ms) {
+  const t = Math.max(0, Math.floor(ms / 1e3)), d = Math.floor(t / 86400), p = v => String(v).padStart(2, "0");
+  return (d ? d + "g " : "") + p(Math.floor(t % 86400 / 3600)) + ":" + p(Math.floor(t % 3600 / 60)) + ":" + p(t % 60);
+}
+// Seans listesi: kaynaktaki seanslar + (saati belliyse) yarış başlangıcı
+function sessionsOf(r) {
+  const list = (r.sessions || []).slice();
+  if (!r.noTime && !list.some(x => x.t === r.start)) list.push({ n: "Yarış", t: r.start });
+  return list.sort((a, b) => a.t - b.t);
+}
+function weekendDates(r) {
+  const ss = sessionsOf(r);
+  if (!ss.length) return fmtD(r.start) + " (saat bilgisi yok)";
+  return fmtRange(ss[0].t, ss[ss.length - 1].t);
+}
+
+/* ====== TEMA (yeni tema: THEMES'e ekle + CSS'te [data-theme="ad"] bloğu yaz) ====== */
+const THEMES = {
+  dark: { n: "Siyah", meta: "#0b1424", p: ["#0b1424", "#1a2a47", "#ffd400"] },
+  light: { n: "Beyaz", meta: "#f2f5fa", p: ["#f2f5fa", "#cfd8e8", "#ffd400"] }
+};
+const THEME_KEY = "mq_theme";
+const curTheme = () => document.documentElement.getAttribute("data-theme") || "dark";
+function applyTheme(id, save = true) {
+  if (!THEMES[id]) id = "dark";
+  document.documentElement.setAttribute("data-theme", id);
+  const m = document.getElementById("metaTheme"); if (m) m.setAttribute("content", THEMES[id].meta);
+  if (save) { try { localStorage.setItem(THEME_KEY, id); } catch {} }
+}
+applyTheme((() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })(), false);
+
+/* ====== DURUM ====== */
+let user = null, profile = null, authReady = false, profileLoading = false;
+let view = "home", ctx = {}, sFilter = "all", stFilter = "all", openRace = null, play = null;
+let owned = ls.get("mq_cars", []), lbCache = null;
+let races = [], rs = { loading: false, error: "", stale: false, updated: 0, fsErr: "", skipped: 0 };
+const username = () => profile?.username || "";
+const needsUsername = () => !!user && !profileLoading && !username();
+const lvlOf = xp => Math.floor(Math.sqrt((xp || 0) / 100)) + 1;
+const lvlStart = L => (L - 1) ** 2 * 100;
+
+/* ====== FIRESTORE YARDIMCILARI ====== */
+async function saveUser(data) {
+  if (!user) return false;
+  try { await setDoc(doc(db, "users", user.uid), data, { merge: true }); return true; }
+  catch (e) { console.error(e); return false; }
+}
+async function reward(points, xp) {
+  const before = lvlOf(profile?.xp);
+  const ok = await saveUser({ points: increment(points), xp: increment(xp) });
+  if (!ok) { toast("Puan ve XP kaydedilemedi."); return; }
+  profile = { ...profile, points: (profile?.points || 0) + points, xp: (profile?.xp || 0) + xp };
+  lbCache = null;
+  const after = lvlOf(profile.xp);
+  if (after > before) setTimeout(() => toast("🏆 Seviye atladın! Seviye " + after), 600);
+}
+
+/* ====== GİRİŞ / ÇIKIŞ / KULLANICI ADI ====== */
+
+// GOOGLE İLE GİRİŞ
+async function googleLogin(btn) {
+  setErr("Google girişi başlatılıyor...");
+  btn.disabled = true;
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (error) {
+    setErr("Google giriş hatası: " + error.code + " - " + error.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// E-POSTA İLE GİRİŞ / KAYIT
+async function emailLogin() {
+  const email = $("#email").value.trim();
+  const password = $("#password").value;
+  setErr("");
+  if (!email || !password) { setErr("E-posta ve şifre gir."); return; }
+  if (password.length < 6) { setErr("Şifre en az 6 karakter olmalı."); return; }
+  try {
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (error) {
+      if (error.code === "auth/user-not-found" || error.code === "auth/invalid-credential") {
+        await createUserWithEmailAndPassword(auth, email, password);
+      } else {
+        throw error;
+      }
+    }
+  } catch (error) {
+    setErr("E-posta giriş hatası: " + error.message);
+  }
+}
+
+// KULLANICI ADINI KAYDET
+async function saveUsername(btn) {
+  const u = auth.currentUser;
+  if (!u) { setErr("Önce giriş yapmalısın."); return; }
+  const name = $("#usernameInput").value.trim();
+  if (name.length < 1 || name.length > 16) { setErr("Kullanıcı adı 1-16 karakter arasında olmalı."); return; }
+  btn.disabled = true;
+  setErr("Kullanıcı adı kaydediliyor...");
+  try {
+    await setDoc(doc(db, "users", u.uid), {
+      username: name,
+      email: u.email || "",
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    profile = { ...(profile || {}), username: name, email: u.email || "" };
+    lbCache = null; view = "home";
+    renderHdr(); render();
+    toast("Kullanıcı adın kaydedildi.");
+  } catch (error) {
+    setErr("Kullanıcı adı kaydedilemedi: " + error.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ÇIKIŞ YAP
+async function logout() {
+  try { await signOut(auth); }
+  catch (error) { toast("Çıkış hatası: " + error.message); }
+}
+
+// OTURUM KONTROLÜ VE KULLANICI PROFİLİ
+onAuthStateChanged(auth, async (u) => {
+  authReady = true;
+  user = u; profile = null; lbCache = null; play = null;
+  if (u) {
+    profileLoading = true;
+    renderHdr(); render();
+    try {
+      const snap = await getDoc(doc(db, "users", u.uid));
+      if (auth.currentUser?.uid !== u.uid) return;
+      profile = snap.exists() ? snap.data() : {};
+      if (Array.isArray(profile.collection)) owned = Array.from(new Set([...owned, ...profile.collection]));
+    } catch (error) {
+      if (auth.currentUser?.uid !== u.uid) return;
+      profile = {};
+      toast("Profil bilgisi okunamadı: " + error.message);
+    }
+    profileLoading = false;
+    loadRaces();
+  } else {
+    profileLoading = false; view = "home";
+  }
+  renderHdr(); render();
+});
+
+/* ====== YARIŞ VERİSİ ====== */
+function parseF1(r) {
+  const T = o => o && o.date ? Date.parse(o.date + "T" + (o.time || "00:00:00Z")) : null;
+  const start = T(r);
+  const list = [["1. Antrenman", r.FirstPractice], ["2. Antrenman", r.SecondPractice], ["3. Antrenman", r.ThirdPractice],
+    ["Sprint Sıralama", r.SprintQualifying || r.SprintShootout], ["Sprint", r.Sprint], ["Sıralama", r.Qualifying], ["Yarış", r]];
+  const sessions = list.filter(([, o]) => o && o.date && o.time).map(([n, o]) => ({ n, t: T(o) })).sort((a, b) => a.t - b.t);
+  return { id: "f1-" + r.season + "-" + r.round, series: "f1", name: r.raceName, circuit: r.Circuit?.circuitName || "", country: r.Circuit?.Location?.country || "", start, noTime: !r.time, dur: 2 * 36e5, sessions, round: +r.round, season: r.season };
+}
+async function fetchF1() {
+  const y = new Date().getFullYear(), out = [];
+  const res = await Promise.allSettled([y, y + 1].map(async yr => {
+    const r = await fetch("https://api.jolpi.ca/ergast/f1/" + yr + ".json");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    return j.MRData.RaceTable.Races || [];
+  }));
+  if (res[0].status !== "fulfilled") throw res[0].reason;
+  res.forEach(x => { if (x.status === "fulfilled") x.value.forEach(r => out.push(parseF1(r))); });
+  return out.filter(r => r.start);
+}
+async function fetchFS() {
+  const snap = await getDocs(collection(db, "races"));
+  // Saat dilimi içermeyen metinler cihaz saatine göre yanlış yorumlanır; bu yüzden kabul edilmez
+  const ISO_TZ = /(Z|[+-]\d{2}:?\d{2})$/i;
+  const T = v => v?.toMillis ? v.toMillis() : (typeof v === "string" && ISO_TZ.test(v.trim()) ? Date.parse(v.trim()) : NaN);
+  let skipped = 0;
+  const out = snap.docs.map(d => {
+    const x = d.data(), st = T(x.start);
+    if (!st) { skipped++; console.warn("[races] start alanı geçerli değil (saat dilimi gerekli), atlandı:", d.id); return null; }
+    return { id: "fs-" + d.id, series: x.series, name: x.name, circuit: x.circuit || "", country: x.country || "", start: st, noTime: !!x.noTime, dur: (x.dur || 3) * 36e5, sessions: (x.sessions || []).map(s => ({ n: s.n, t: T(s.t) })).filter(s => s.n && s.t), season: x.season, round: Number.isInteger(x.round) ? x.round : null };
+  }).filter(r => r && r.series && r.name && r.start);
+  rs.skipped = skipped;
+  return out;
+}
+// Takvim yenilemesi, yazılan şifre/geri bildirim formlarını silmesin diye yalnızca takvimle ilgili ekranları yeniler
+const RACE_VIEWS = ["home", "calendar", "series", "seriesCal", "weekend"];
+function renderIfRaces() { if (RACE_VIEWS.includes(view)) render(); }
+async function loadRaces() {
+  rs.loading = true; rs.error = ""; rs.fsErr = ""; renderIfRaces();
+  const [a, b] = await Promise.allSettled([fetchF1(), fetchFS()]);
+  let list = [];
+  if (a.status === "fulfilled") list = list.concat(a.value);
+  if (b.status === "fulfilled") list = list.concat(b.value); else rs.fsErr = b.reason?.message || "okunamadı";
+  if (a.status === "fulfilled" || b.status === "fulfilled") {
+    races = list.sort((x, y) => x.start - y.start);
+    rs.updated = Date.now(); rs.stale = a.status !== "fulfilled";
+    if (a.status !== "fulfilled") {
+      const c = ls.get("mq_f1", []);
+      if (c.length) { races = races.concat(c).sort((x, y) => x.start - y.start); }
+      rs.error = "F1 takvimi alınamadı (" + (a.reason?.message || "bağlantı hatası") + ").";
+    } else ls.set("mq_f1", a.value);
+  } else {
+    const c = ls.get("mq_f1", []);
+    races = c; rs.stale = true;
+    rs.error = "Takvim verisi alınamadı. " + (c.length ? "Önbellekteki eski veri gösteriliyor." : "");
+  }
+  rs.loading = false; renderIfRaces();
+}
+setInterval(() => { if (user) loadRaces(); }, 10 * 6e4);
+const status = r => { const n = Date.now(); return n < r.start ? "up" : n < r.start + r.dur ? "live" : "done"; };
+
+/* ====== ETKİNLİKLER ====== */
+function weekEvents() {
+  return [-1, 0, 1].map(o => {
+    const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - ((s.getDay() + 6) % 7) + o * 7);
+    const e = new Date(s); e.setDate(e.getDate() + 7);
+    return { id: "wk" + Math.round(s.getTime() / 864e5), n: "Haftalık Hızlı Quiz", s: s.getTime(), e: e.getTime(), st: o < 0 ? "done" : o > 0 ? "up" : "live" };
+  });
+}
+const joined = id => profile?.eventsJoined?.[id];
+async function finishPlay() {
+  const { ev, score } = play;
+  const pts = score * 10, xp = score * 20 + 10;
+  const ok = await saveUser({ eventsJoined: { [ev.id]: { score, at: serverTimestamp() } } });
+  if (!ok) { toast("Sonuç kaydedilemedi, tekrar dene."); play = null; render(); return; }
+  profile = { ...profile, eventsJoined: { ...(profile.eventsJoined || {}), [ev.id]: { score } } };
+  await reward(pts, xp);
+  toast("Bitti! " + score + "/" + QUIZ.length + " doğru · +" + pts + " puan · +" + xp + " XP");
+  play = null; renderHdr(); render();
+}
+async function loadLB() {
+  try {
+    const s = await getDocs(query(collection(db, "users"), orderBy("points", "desc"), limit(25)));
+    lbCache = { rows: s.docs.map(d => ({ id: d.id, n: d.data().username || "", p: d.data().points || 0, l: lvlOf(d.data().xp) })).filter(r => r.n) };
+  } catch (e) { console.error(e); lbCache = { rows: [], err: e.message }; }
+  if (view === "events") render();
+}
+
+/* ====== PROFİL GÖRSELLERİ (Firebase Storage) ====== */
+async function uploadImg(file, kind) {
+  if (!file || !user) return;
+  if (!file.type.startsWith("image/")) return toast("Lütfen bir görsel seç.");
+  toast("Yükleniyor…");
+  try {
+    const bmp = await createImageBitmap(file);
+    const max = kind === "avatar" ? 480 : 1400, k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", .85));
+    const r = sRef(storage, "users/" + user.uid + "/" + kind + ".jpg");
+    await uploadBytes(r, blob, { contentType: "image/jpeg" });
+    const url = await getDownloadURL(r) + "";
+    const key = kind === "avatar" ? "avatarUrl" : "bannerUrl";
+    if (!(await saveUser({ [key]: url }))) throw new Error("Profil güncellenemedi");
+    profile = { ...profile, [key]: url };
+    renderHdr(); render(); toast("Görsel güncellendi.");
+  } catch (e) { console.error(e); toast("Yükleme başarısız: " + (e.code || e.message)); }
+}
+
+/* ====== GÖRÜNÜMLER ====== */
+function avatarHTML(cls) {
+  return profile?.avatarUrl ? `<img src="${esc(profile.avatarUrl)}" alt="">` : esc((username() || "?").charAt(0).toUpperCase());
+}
+function renderHdr() {
+  const b = $("#hdrUser");
+  if (!user || !username()) { b.innerHTML = ""; return; }
+  b.innerHTML = `<span class="av">${avatarHTML()}</span><span>${esc(username())} · Sv.${lvlOf(profile?.xp)}</span>`;
+}
+function raceCard(r, expandable) {
+  const s = serie(r.series), st = status(r), open = openRace === r.id;
+  return `<div class="card race ${st === "done" ? "done" : ""}" style="border-left-color:${s.c}">
+    <div class="row" ${expandable ? `data-race="${esc(r.id)}" style="cursor:pointer"` : ""}>${badge(r.series)}
+      <div class="grow"><b>${flag(r.country)} ${esc(r.name)}</b><div class="sub">${esc(r.circuit)}${r.country ? " · " + esc(r.country) : ""}</div><div class="sub">${esc(when(r))}</div></div></div>
+    <div class="cdn" data-s="${r.start}" data-e="${r.start + r.dur}" data-nt="${r.noTime ? 1 : 0}"></div>
+    ${expandable && open ? `<div style="margin-top:10px">${r.sessions.length ? r.sessions.map(x => `<div class="ses"><span>${esc(x.n)}</span><b>${esc(fmt(x.t))}</b></div>`).join("") : `<div class="sub">Bu yarış için seans bilgisi kaynakta yok.</div>`}</div>` : ""}
+  </div>`;
+}
+function dataNotes() {
+  let h = "";
+  if (rs.error) h += `<div class="note bad">${esc(rs.error)} <button class="btn sm ghost" data-reload="1" style="margin-left:6px">Tekrar dene</button></div>`;
+  if (rs.fsErr) h += `<div class="note">Firestore "races" koleksiyonu okunamadı: ${esc(rs.fsErr)}</div>`;
+  if (rs.skipped) h += `<div class="note">${rs.skipped} Firestore kaydı, saat dilimi eksik olduğu için atlandı (örn. 2027-03-14T05:00:00Z biçimi gerekir).</div>`;
+  if (rs.stale && !rs.error) h += `<div class="note">Veriler güncel olmayabilir.</div>`;
+  return h;
+}
+const V = {};
+V.home = () => {
+  const up = races.filter(r => status(r) !== "done").slice(0, 8);
+  const hasOther = races.some(r => r.series !== "f1");
+  return `<section><h2>Yaklaşan yarışlar</h2>${dataNotes()}
+    ${rs.loading && !races.length ? `<div class="card sub">Takvim yükleniyor…</div>` : up.length ? `<div class="stack">${up.map(r => raceCard(r, false)).join("")}</div>` : `<div class="card sub">Gösterilecek yaklaşan yarış yok.</div>`}
+    ${!hasOther && !rs.loading ? `<div class="note" style="margin-top:12px">F1 dışındaki seriler için takvim kaynağı henüz bağlı değil. Veri eklenene kadar yalnızca F1 görünür.</div>` : ""}
+    <div class="sub" style="margin-top:8px">Saatler cihazının saat dilimine göre gösterilir (${esc(TZ)}).</div></section>
+    <section><h2>Seriler</h2><div class="sgrid">${SERIES.map(seriesCard).join("")}</div></section>`;
+};
+
+/* ====== SERİ SAYFALARI ====== */
+const seriesCard = s => `<button class="scard" data-series="${s.id}" style="--sc:${s.c}"><span class="splate">${logoImg(s)}</span><span class="sname">${esc(s.card)}</span></button>`;
+const backBtn = () => `<button class="back" data-back="1">‹ Geri</button>`;
+const racesOf = sid => races.filter(r => r.series === sid);
+const seasonsOf = sid => [...new Set(racesOf(sid).map(seasonOf))].sort();
+const nextWeekend = sid => racesOf(sid).filter(r => status(r) !== "done").sort((a, b) => a.start - b.start)[0] || null;
+function calSeason(sid) {
+  const nx = nextWeekend(sid);
+  if (nx) return seasonOf(nx);
+  const ss = seasonsOf(sid);
+  return ss.length ? ss[ss.length - 1] : null;
+}
+const stChip = r => { const st = status(r); return `<span class="chip st-${st}">${st === "up" ? "Yaklaşan" : st === "live" ? "Canlı" : "Tamamlandı"}</span>`; };
+
+function weekendCard(r) {
+  const s = serie(r.series), ss = sessionsOf(r), n = Date.now(), up = ss.filter(x => x.t > n).slice(0, 4);
+  return `<div class="card race" style="border-left-color:${s.c}">
+    <div class="row" data-wk="${esc(r.id)}" style="cursor:pointer"><div class="grow"><b>${flag(r.country)} ${esc(r.name)}</b>
+      <div class="sub">${esc(r.circuit)}${r.country ? " · " + esc(r.country) : ""}</div><div class="sub">${esc(weekendDates(r))}</div></div><span class="cal-arrow" style="color:var(--act);font-size:24px">›</span></div>
+    ${ss.length ? `<div class="nsc" data-j="${esc(JSON.stringify(ss.map(x => [x.t, x.n])))}"></div>`
+      : `<div class="cdn" data-s="${r.start}" data-e="${r.start + r.dur}" data-nt="1"></div>`}
+    ${up.length ? `<div class="upl">${up.map(x => `<div class="ses"><span>${esc(x.n)}</span><b>${esc(fmtDay(x.t))} · ${esc(fmtTime(x.t))}</b></div>`).join("")}</div>` : ""}
+    <button class="btn ghost sm" data-wk="${esc(r.id)}" style="margin-top:12px">Hafta sonu detayları</button>
+  </div>`;
+}
+V.series = () => {
+  const s = serie(ctx.series), all = racesOf(s.id), nx = nextWeekend(s.id), season = calSeason(s.id);
+  const cnt = season ? all.filter(r => seasonOf(r) === season).length : 0;
+  return `${backBtn()}
+  <div class="shead"><span class="splate">${logoImg(s)}</span><div class="grow"><h2 style="margin:0 0 4px">${esc(s.n)}</h2><div class="sub">${esc(s.org)}</div></div></div>
+  ${dataNotes()}
+  <h3 class="sec">Yaklaşan yarış hafta sonu</h3>
+  ${rs.loading && !all.length ? `<div class="card sub">Takvim yükleniyor…</div>`
+    : nx ? weekendCard(nx)
+    : `<div class="card sub">${all.length ? "Bu seride yaklaşan yarış hafta sonu yok." : "Bu seri için doğrulanmış yarış verisi yok."} ${s.src === "api" ? "" : "Veri Firestore \"races\" koleksiyonundan okunur; eklenene kadar bilgi uydurulmaz."}</div>`}
+  ${season ? `<button class="calcard" data-sc="${s.id}" data-season="${esc(season)}"><div class="grow"><b>${esc(s.card)} ${esc(season)} Takvimi</b><div class="sub">${cnt} yarış hafta sonu</div></div><i>›</i></button>`
+    : `<div class="card sub" style="margin-top:12px">${esc(s.card)} takvimi için doğrulanmış veri yok.</div>`}
+  <div class="sub" style="margin-top:12px">Saatler cihazının saat dilimine göre gösterilir (${esc(TZ)}).</div>`;
+};
+V.seriesCal = () => {
+  const s = serie(ctx.series), seasons = seasonsOf(s.id);
+  const season = seasons.includes(ctx.season) ? ctx.season : calSeason(s.id);
+  const list = racesOf(s.id).filter(r => seasonOf(r) === season).sort((a, b) => a.start - b.start);
+  return `${backBtn()}
+  <div class="shead"><span class="splate">${logoImg(s)}</span><div class="grow"><h2 style="margin:0 0 4px">${esc(s.card)}${season ? " " + esc(season) : ""} Takvimi</h2><div class="sub">${list.length} yarış hafta sonu</div></div></div>
+  ${seasons.length > 1 ? `<div class="pill">${seasons.map(x => `<button data-season="${esc(x)}" class="${x === season ? "on" : ""}">${esc(x)}</button>`).join("")}</div>` : ""}
+  ${dataNotes()}
+  ${list.length ? `<div class="stack">${list.map(r => `<button class="crow ${status(r) === "done" ? "done" : ""}" data-wk="${esc(r.id)}" style="border-left:4px solid ${s.c}">
+      <span class="rnd">${r.round ? "R" + r.round : "–"}</span>
+      <div class="grow"><b>${flag(r.country)} ${esc(r.name)}</b><div class="sub">${esc(r.circuit)}${r.country ? " · " + esc(r.country) : ""}</div><div class="sub">${esc(weekendDates(r))}</div></div>${stChip(r)}</button>`).join("")}</div>`
+    : `<div class="card sub">Bu seri için doğrulanmış takvim verisi yok.</div>`}`;
+};
+V.weekend = () => {
+  const r = races.find(x => x.id === ctx.race);
+  if (!r) return `${backBtn()}<div class="card sub">${rs.loading ? "Yükleniyor…" : "Bu yarış hafta sonu verisi bulunamadı."}</div>`;
+  const s = serie(r.series), ss = sessionsOf(r), n = Date.now(), nextIdx = ss.findIndex(x => x.t > n);
+  return `${backBtn()}
+  <div class="card race" style="border-left-color:${s.c}"><div class="row">${badge(r.series)}<div class="grow"><b style="font-size:18px">${flag(r.country)} ${esc(r.name)}</b>
+    <div class="sub">${esc(r.circuit)}${r.country ? " · " + esc(r.country) : ""}</div><div class="sub">${esc(s.card)} ${esc(seasonOf(r))}${r.round ? " · Round " + r.round : ""}</div><div class="sub">${esc(weekendDates(r))}</div></div></div>
+    <div class="cdn" data-s="${r.start}" data-e="${r.start + r.dur}" data-nt="${r.noTime ? 1 : 0}"></div></div>
+  <h3 class="sec" style="margin-top:18px">Seans programı</h3>
+  ${ss.length ? `<div class="card" style="padding:4px 14px">${ss.map((x, i) => `<div class="wses ${x.t <= n ? "past" : ""}"><div class="grow"><b>${esc(x.n)}</b><div class="sub">${esc(fmtDay(x.t))}</div></div>
+      <div><div class="t">${esc(fmtTime(x.t))}</div><div style="text-align:right"><span class="chip ${x.t <= n ? "st-done" : i === nextIdx ? "st-live" : "st-up"}">${x.t <= n ? "Başladı" : i === nextIdx ? "Sıradaki" : "Yaklaşan"}</span></div></div></div>`).join("")}</div>`
+    : `<div class="card sub">Bu yarış için seans saatleri kaynakta yok. Bilinen tarih: ${esc(fmtD(r.start))}.</div>`}
+  <div class="sub" style="margin-top:12px">Saatler cihazının saat dilimine göre gösterilir (${esc(TZ)}). Kaynak: ${r.series === "f1" ? "Jolpica-F1 API" : "Firestore races"}.</div>`;
+};
+V.calendar = () => {
+  const x = sFilter === "all" ? null : serie(sFilter);
+  let list = races.filter(r => (sFilter === "all" || r.series === sFilter) && (stFilter === "all" || status(r) === stFilter));
+  const cnt = x ? races.filter(r => r.series === x.id).length : 0;
+  const ST = [["all", "Tümü"], ["up", "Yaklaşan"], ["live", "Devam eden"], ["done", "Tamamlanan"]];
+  return `<h2>Yarış takvimi</h2>
+  <div class="pill"><button data-sf="all" class="${sFilter === "all" ? "on" : ""}">Tüm seriler</button>${SERIES.map(s => `<button data-sf="${s.id}" class="${sFilter === s.id ? "on" : ""}">${esc(s.s)}</button>`).join("")}</div>
+  <div class="pill">${ST.map(([k, l]) => `<button data-st="${k}" class="${stFilter === k ? "on" : ""}">${l}</button>`).join("")}</div>
+  ${x ? `<div class="card row" style="margin-bottom:12px">${badge(x.id)}<div class="grow"><b>${esc(x.n)}</b><div class="sub">${esc(x.org)}</div><div class="sub">${cnt ? "Sezon " + esc([...new Set(races.filter(r => r.series === x.id).map(r => r.season || new Date(r.start).getFullYear()))].join("/")) + " · " + cnt + " yarış" : "Sezon verisi yok"} · Kaynak: ${x.src === "api" ? "Jolpica-F1 API" : "Firestore races"}</div></div></div>` : ""}
+  ${dataNotes()}
+  <div class="sub" style="margin-bottom:10px">Saatler yerel saat diliminde: ${esc(TZ)}. Seans listesi için yarışa dokun.</div>
+  ${rs.loading && !races.length ? `<div class="card sub">Takvim yükleniyor…</div>` :
+    list.length ? `<div class="stack">${list.map(r => raceCard(r, true)).join("")}</div>` :
+    `<div class="card sub">${x && !cnt ? `${esc(x.n)} için takvim kaynağı bağlı değil. Firestore "races" koleksiyonuna ekle veya Cloud Function ile senkronize et.` : "Bu filtreye uyan yarış yok."}</div>`}`;
+};
+V.events = () => {
+  if (play) {
+    const q = QUIZ[play.i];
+    return `<h2>${esc(play.ev.n)}</h2><div class="card"><div class="sub">Soru ${play.i + 1}/${QUIZ.length} · Skor ${play.score}</div><b style="font-size:17px;display:block;margin-top:4px">${esc(q.q)}</b>${q.o.map((o, i) => `<button class="opt" data-pa="${i}">${esc(o)}</button>`).join("")}</div>`;
+  }
+  const ev = weekEvents(), groups = [["live", "Aktif etkinlikler"], ["up", "Yaklaşan etkinlikler"], ["done", "Tamamlanan etkinlikler"]];
+  const evHTML = groups.map(([k, t]) => { const l = ev.filter(e => e.st === k); if (!l.length) return ""; return `<h3 style="margin:14px 0 8px">${t}</h3><div class="stack">${l.map(e => { const j = joined(e.id);
+    return `<div class="card row"><div class="grow"><b>${esc(e.n)}</b><div class="sub">${esc(fmtD(e.s))} – ${esc(fmtD(e.e - 1))}</div><div class="sub">Doğru cevap başına +10 puan, +20 XP</div></div>
+    ${j ? `<span class="chip" style="background:var(--gr)">Skor ${j.score}/${QUIZ.length}</span>` : e.st === "live" ? `<button class="btn sm" data-join="${e.id}">Katıl</button>` : e.st === "up" ? `<span class="chip" style="background:var(--ac)">Yakında</span>` : `<span class="chip" style="background:var(--mu2)">Katılmadın</span>`}</div>`; }).join("")}</div>`; }).join("");
+  if (!lbCache) loadLB();
+  const rows = lbCache?.rows || [], myIdx = rows.findIndex(r => r.id === user?.uid);
+  return `<h2>Etkinlikler</h2>${evHTML}
+  <h2 style="margin-top:26px">Global liderlik</h2>
+  <div class="card row" style="margin-bottom:10px;border-color:var(--ac)"><div class="grow"><b>${esc(username())}</b><div class="sub">${myIdx >= 0 ? "Sıran: " + (myIdx + 1) : "İlk 25'te değilsin"}</div></div><span class="pts">${profile?.points || 0}</span></div>
+  ${!lbCache ? `<div class="card sub">Sıralama yükleniyor…</div>` : lbCache.err ? `<div class="note bad">Sıralama okunamadı: ${esc(lbCache.err)}</div>` : !rows.length ? `<div class="card sub">Henüz puanı olan kullanıcı yok. İlk etkinliğe katıl.</div>` :
+  `<div class="card" style="padding:0">${rows.map((r, i) => `<div class="lb ${r.id === user?.uid ? "me" : ""}"><span class="pos ${i < 3 ? "p" + (i + 1) : ""}">${i + 1}</span><div class="grow"><b>${esc(r.n)}</b><div class="sub">Seviye ${r.l}</div></div><span class="pts">${r.p}</span></div>`).join("")}</div>`}`;
+};
+V.garage = () => `<h2>Koleksiyonum</h2><div class="sub" style="margin-bottom:10px">${owned.length}/${CARS.length} araç. Eklemek veya çıkarmak için dokun.</div><div class="grid">${CARS.map(c => `<button class="tile" data-car="${c.id}"><div class="car ${owned.includes(c.id) ? "own" : ""}" style="background:linear-gradient(135deg,${c.a},${c.b})"><span class="chip" style="background:#000;color:#fff">${esc(c.s)}</span></div><b>${esc(c.n)}</b><span class="sub">${c.hp} hp · ${owned.includes(c.id) ? "Koleksiyonda" : "Eklenmedi"}</span></button>`).join("")}</div>`;
+/* ====== PROFİL, AYARLAR, BAŞARIMLAR, GERİ BİLDİRİM, YARDIM ====== */
+const IC = p => `<svg class="ic" viewBox="0 0 24 24">${p}</svg>`;
+const ICON = {
+  user: IC('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'),
+  palette: IC('<path d="M12 3a9 9 0 100 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 004-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>'),
+  trophy: IC('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3"/>'),
+  msg: IC('<path d="M4 5h16v11H9l-5 4z"/>'),
+  help: IC('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 115 0c0 1.7-2.5 2-2.5 3.5M12 17h.01"/>'),
+  logout: IC('<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>'),
+  gear: IC('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>')
+};
+const coinIcon = `<svg class="coinic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffd400"/><text x="12" y="16.5" text-anchor="middle" font-size="13" font-weight="800" fill="#000" font-family="Arial,sans-serif">P</text></svg>`;
+
+// Başarımlar: koşullar gerçek kullanıcı verisinden (puan, XP, etkinlik skorları) hesaplanır; ayrıca users/{uid}.achievements dizisi okunur
+const nJoined = p => Object.keys(p?.eventsJoined || {}).length;
+const ACH = [
+  { id: "first_event", icon: "🏁", n: "İlk Start", d: "İlk etkinliği tamamla.", goal: 1, val: p => nJoined(p) },
+  { id: "five_events", icon: "🔁", n: "Düzenli Pilot", d: "5 etkinliği tamamla.", goal: 5, val: p => nJoined(p) },
+  { id: "perfect", icon: "🎯", n: "Kusursuz Tur", d: "Bir etkinlikte tüm soruları doğru cevapla.", goal: 1, val: p => Object.values(p?.eventsJoined || {}).filter(e => e && e.score === QUIZ.length).length },
+  { id: "points100", icon: "⭐", n: "Puan Avcısı", d: "Toplam 100 puana ulaş.", goal: 100, val: p => p?.points || 0 },
+  { id: "level3", icon: "🚀", n: "Yükselen Pilot", d: "Seviye 3'e ulaş.", goal: 3, val: p => lvlOf(p?.xp) },
+  { id: "xp500", icon: "🏆", n: "XP Ustası", d: "Toplam 500 XP kazan.", goal: 500, val: p => p?.xp || 0 }
+];
+function achList() {
+  const stored = new Set(Array.isArray(profile?.achievements) ? profile.achievements : []);
+  return ACH.map(a => { const v = a.val(profile); return { ...a, v: Math.min(v, a.goal), done: stored.has(a.id) || v >= a.goal }; });
+}
+
+V.profile = () => {
+  const xp = profile?.xp || 0, L = lvlOf(xp), a = lvlStart(L), b = lvlStart(L + 1), pct = Math.min(100, Math.round((xp - a) / (b - a) * 100));
+  const runs = Object.values(profile?.eventsJoined || {}).filter(e => e && Number.isFinite(e.score)), n = runs.length;
+  const correct = runs.reduce((t, e) => t + e.score, 0);
+  const rate = n ? Math.round(correct / (n * QUIZ.length) * 100) : null, best = n ? Math.max(...runs.map(e => e.score)) : null;
+  const ach = achList(), got = ach.filter(x => x.done).length;
+  const coin = Number.isFinite(profile?.pitcoin) ? profile.pitcoin : 0;
+  const st = (v, l) => `<div class="card stat"><b>${v}</b><span class="sub">${l}</span></div>`;
+  return `<div class="banner" ${profile?.bannerUrl ? `style="background-image:url('${esc(profile.bannerUrl)}')"` : ""}><button class="btn sm ghost" data-pick="fileBanner" style="background:#0b1424cc;color:#eef2fa;border-color:#273a5e">Banner değiştir</button></div>
+  <div class="pbody"><div class="row" style="align-items:flex-end"><div class="pavatar">${avatarHTML()}</div><button class="btn sm ghost" data-pick="fileAvatar" style="margin-left:auto">Fotoğrafı değiştir</button></div>
+    <h2 style="margin:10px 0 6px">${esc(username())}</h2>
+    <div class="chips"><span class="chip" style="background:var(--ac)">Seviye ${L}</span><span class="coin">${coinIcon}<b>${coin}</b> PitCoin</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub">${xp} XP · Seviye ${L + 1} için ${b - xp} XP kaldı</div></div>
+  <button class="setcard" data-open="settings">${ICON.gear}<div class="grow"><b>Ayarlar</b><div class="sub">Hesap, tema, başarımlar, geri bildirim ve destek</div></div><i>›</i></button>
+  <h3 class="sec">İstatistikler</h3>
+  <div class="grid">${st(n, "Oynanan oyun")}${st(profile?.points || 0, "Kazanılan puan")}${st(n, "Tamamlanan etkinlik")}${st(got + "/" + ach.length, "Kazanılan başarım")}${st(rate === null ? "—" : "%" + rate, "Başarı oranı")}${st(best === null ? "—" : best + "/" + QUIZ.length, "En yüksek skor")}</div>
+  ${n ? "" : `<div class="card sub" style="margin-top:10px">Henüz bir etkinliğe katılmadın. Oyun istatistikleri ilk etkinliğinden sonra burada görünecek.</div>`}`;
+};
+
+const srow = (v, ic, t, d) => `<button class="srow" data-open="${v}">${ICON[ic]}<div class="grow"><b>${t}</b><div class="sub">${d}</div></div><i>›</i></button>`;
+V.settings = () => `${backBtn()}<h2>Ayarlar</h2>
+  <div class="stack">${srow("setAccount", "user", "Hesap", "Kullanıcı adı, e-posta, şifre ve güvenlik")}${srow("setTheme", "palette", "Görünüm ve Tema", "Siyah veya beyaz tema")}${srow("achievements", "trophy", "Başarımlar", "Kazanılan ve kilitli başarımlar")}${srow("feedback", "msg", "Geri Bildirim", "Hata, öneri veya yorum gönder")}${srow("help", "help", "Yardım ve Destek", "Sık sorulan sorular ve destek")}</div>
+  <button class="btn ghost full" data-logout="1" style="margin-top:26px;color:var(--rd);border-color:var(--rd)">${ICON.logout}Hesaptan Çıkış Yap</button>`;
+
+const hasPw = u => !!u?.providerData?.some(p => p.providerId === "password");
+const hasGoogle = u => !!u?.providerData?.some(p => p.providerId === "google.com");
+const fmtT = v => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleString(undefined, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"; };
+V.setAccount = () => {
+  const u = user, pw = hasPw(u), g = hasGoogle(u);
+  const methods = [pw ? "E-posta ve şifre" : "", g ? "Google" : ""].filter(Boolean).join(" + ") || "—";
+  return `${backBtn()}<h2>Hesap</h2>
+  <div class="card"><div class="kv"><span class="sub">Kullanıcı adı</span><b>${esc(username())}</b></div><div class="kv"><span class="sub">E-posta</span><b>${esc(u?.email || "—")}</b></div></div>
+  <h3 class="sec" style="margin-top:20px">Hesap güvenliği</h3>
+  <div class="card"><div class="kv"><span class="sub">Giriş yöntemi</span><b>${esc(methods)}</b></div><div class="kv"><span class="sub">E-posta doğrulaması</span><b>${u?.emailVerified ? "Doğrulandı" : "Doğrulanmadı"}</b></div><div class="kv"><span class="sub">Hesap oluşturma</span><b>${esc(fmtT(u?.metadata?.creationTime))}</b></div><div class="kv"><span class="sub">Son giriş</span><b>${esc(fmtT(u?.metadata?.lastSignInTime))}</b></div></div>
+  <h3 class="sec" style="margin-top:20px">Şifre değiştir</h3>
+  ${pw ? `<div class="card">
+    <label class="fl" for="pwCur">Mevcut şifre</label><input id="pwCur" type="password" autocomplete="current-password">
+    <label class="fl" for="pwNew">Yeni şifre (en az 6 karakter)</label><input id="pwNew" type="password" autocomplete="new-password">
+    <label class="fl" for="pwNew2">Yeni şifre (tekrar)</label><input id="pwNew2" type="password" autocomplete="new-password">
+    <div id="pwMsg" class="err"></div>
+    <button class="btn full" id="pwBtn">Şifreyi güncelle</button></div>`
+  : `<div class="card sub">Google ile giriş yaptığın için bu hesapta uygulamaya özel bir şifre tanımlı değil. Hesap güvenliğini ve şifreni Google hesabından yönetebilirsin.</div>`}`;
+};
+function pwErr(e) {
+  const c = e?.code || "";
+  if (c.includes("wrong-password") || c.includes("invalid-credential")) return "Mevcut şifre hatalı.";
+  if (c.includes("weak-password")) return "Yeni şifre çok zayıf. Daha güçlü bir şifre seç.";
+  if (c.includes("requires-recent-login")) return "Güvenlik için çıkış yapıp yeniden giriş yapman gerekiyor.";
+  if (c.includes("too-many-requests")) return "Çok fazla deneme yapıldı. Bir süre sonra tekrar dene.";
+  if (c.includes("network")) return "Bağlantı hatası. İnternetini kontrol et.";
+  return "Şifre güncellenemedi: " + (e?.message || c || "bilinmeyen hata");
+}
+async function changePassword(btn) {
+  const msg = (t, ok) => { const e = $("#pwMsg"); if (e) { e.textContent = t; e.className = ok ? "okmsg" : "err"; } };
+  const u = auth.currentUser;
+  if (!u || !u.email) return msg("Oturum bulunamadı. Yeniden giriş yap.");
+  const cur = $("#pwCur").value, n1 = $("#pwNew").value, n2 = $("#pwNew2").value;
+  if (!cur || !n1 || !n2) return msg("Tüm alanları doldur.");
+  if (n1.length < 6) return msg("Yeni şifre en az 6 karakter olmalı.");
+  if (n1 !== n2) return msg("Yeni şifreler eşleşmiyor.");
+  if (n1 === cur) return msg("Yeni şifre mevcut şifreyle aynı olamaz.");
+  btn.disabled = true; msg("Güncelleniyor...", true);
+  try {
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, cur));
+    await updatePassword(u, n1);
+    ["#pwCur", "#pwNew", "#pwNew2"].forEach(q => { const el = $(q); if (el) el.value = ""; });
+    msg("Şifren güncellendi.", true);
+  } catch (e) { msg(pwErr(e)); }
+  finally { btn.disabled = false; }
+}
+
+V.setTheme = () => `${backBtn()}<h2>Görünüm ve Tema</h2>
+  <div class="themes">${Object.entries(THEMES).map(([id, t]) => `<button class="topt ${curTheme() === id ? "on" : ""}" data-theme-set="${id}"><div class="tprev" style="background:${t.p[0]}"><i style="background:${t.p[1]}"></i><i style="background:${t.p[2]}"></i></div><b>${esc(t.n)}</b><div class="sub">${curTheme() === id ? "Seçili" : "Seçmek için dokun"}</div></button>`).join("")}</div>
+  <div class="sub" style="margin-top:12px">Seçimin anında uygulanır ve bu cihazda saklanır.</div>`;
+
+V.achievements = () => {
+  const l = achList(), got = l.filter(x => x.done).length;
+  return `${backBtn()}<h2>Başarımlar</h2><div class="sub" style="margin-bottom:12px">${got} / ${l.length} başarım kazanıldı</div>
+  <div class="stack">${l.map(x => `<div class="card ach ${x.done ? "" : "lock"}"><div class="achico">${x.icon}</div>
+    <div class="grow" style="flex:1;min-width:0"><b>${esc(x.n)}</b> ${x.done ? `<span class="chip" style="background:var(--gr)">Kazanıldı</span>` : `<span class="chip" style="background:var(--mu2)">Kilitli</span>`}
+    <div class="sub">${esc(x.d)}</div>${x.done ? "" : `<div class="bar"><i style="width:${Math.round(x.v / x.goal * 100)}%"></i></div><div class="sub">${x.v} / ${x.goal}</div>`}</div></div>`).join("")}</div>`;
+};
+
+const FB_CATS = ["Hata bildirimi", "Öneri", "Takvim veya veri hatası", "Hesap veya giriş sorunu", "Diğer"];
+V.feedback = () => `${backBtn()}<h2>Geri Bildirim</h2>
+  <div class="card"><label class="fl" for="fbCat">Kategori</label><select id="fbCat">${FB_CATS.map(c => `<option>${esc(c)}</option>`).join("")}</select>
+    <label class="fl" for="fbMsg">Mesajın</label><textarea id="fbMsg" maxlength="1000" placeholder="Ne yaşadın veya ne önermek istiyorsun?"></textarea>
+    <div class="sub" style="margin-bottom:8px"><span id="fbCnt">0</span> / 1000</div>
+    <div id="fbOut" class="err"></div>
+    <button class="btn full" id="fbBtn">Gönder</button></div>`;
+async function sendFeedback(btn) {
+  const out = $("#fbOut"), set = (t, ok) => { out.textContent = t; out.className = ok ? "okmsg" : "err"; };
+  const msg = $("#fbMsg").value.trim(), cat = $("#fbCat").value;
+  if (!user) return set("Önce giriş yapmalısın.");
+  if (msg.length < 10) return set("Mesaj en az 10 karakter olmalı.");
+  let last = 0; try { last = +localStorage.getItem("mq_fb_t") || 0; } catch {}
+  if (Date.now() - last < 30000) return set("Lütfen birkaç saniye bekleyip tekrar dene.");
+  btn.disabled = true; set("Gönderiliyor...", true);
+  try {
+    await addDoc(collection(db, "feedback"), { uid: user.uid, username: username(), category: cat, message: msg, createdAt: serverTimestamp(), app: "motorsport-quiz" });
+    try { localStorage.setItem("mq_fb_t", String(Date.now())); } catch {}
+    $("#fbMsg").value = ""; $("#fbCnt").textContent = "0";
+    set("Geri bildirimin gönderildi. Teşekkürler!", true);
+  } catch (e) {
+    console.error(e);
+    set(e.code === "permission-denied" ? "Gönderilemedi: Firestore kuralları 'feedback' koleksiyonuna yazmaya izin vermiyor." : "Gönderilemedi: " + (e.message || e.code));
+  } finally { btn.disabled = false; }
+}
+
+const FAQ = [
+  ["Hesap ve giriş sorunları", [
+    ["Giriş yapamıyorum, ne yapmalıyım?", "E-posta ve şifreni kontrol et (şifre en az 6 karakter olmalı). Google ile giriş yapıyorsan açılan pencereyi kapatma ve tarayıcının açılır pencerelere izin verdiğinden emin ol. Hata sürerse Geri Bildirim bölümünden ekrandaki hata mesajıyla birlikte bize yaz."],
+    ["Şifremi unuttum.", "Uygulamada şifre sıfırlama bağlantısı henüz yok. Google ile giriş yaptıysan Google hesabınla devam edebilirsin. Sorununu Geri Bildirim bölümünden yazabilirsin."],
+    ["E-posta ile girişte yeni hesap mı açılıyor?", "Evet. Girdiğin e-posta kayıtlı değilse aynı ekrandan yeni hesap oluşturulur. E-postayı yanlış yazarsan yanlışlıkla yeni hesap açılabilir. Kayıtlı bir e-posta için şifren yanlışsa 'e-posta zaten kullanımda' benzeri bir hata görürsün; bu, hesabın olduğu ve şifrenin yanlış olduğu anlamına gelir."],
+    ["Kullanıcı adı kuralları nelerdir?", "Kullanıcı adın 1 ile 16 karakter arasında olmalı. İlk girişte bir kez belirlersin."]
+  ]],
+  ["Oyunlar ve puanlar", [
+    ["Etkinlikler nasıl çalışıyor?", "Her hafta bir Haftalık Hızlı Quiz etkinliği açılır. Etkinlikler sekmesinden Katıl düğmesine dokunursun. Her etkinliğe yalnızca bir kez katılabilirsin."],
+    ["Puan ve XP nasıl kazanılır?", "Her doğru cevap +10 puan ve +20 XP kazandırır. Etkinliği tamamladığında ayrıca +10 XP eklenir."],
+    ["Seviye nasıl hesaplanır?", "Seviye XP'ne göre artar. Seviye 2 için 100 XP, seviye 3 için 400 XP, seviye 4 için 900 XP gerekir. Genel kural: Seviye N, (N−1)² × 100 XP'de başlar."],
+    ["Başarımlar nasıl açılır?", "Başarımlar sayfasında her başarımın koşulu ve ilerlemen görünür. Koşul sağlandığında başarım otomatik olarak kazanılmış olur."]
+  ]],
+  ["Takvim ve saatler", [
+    ["Yarış saatleri hangi saat diliminde gösteriliyor?", "Tüm saatler cihazının saat dilimine göre otomatik gösterilir. Yaz/kış saati geçişleri de dikkate alınır."],
+    ["Neden bazı serilerde yarış görünmüyor?", "Formula 1 takvimi canlı bir kaynaktan gelir. Diğer seriler için doğrulanmış takvim verisi girilene kadar boş durum gösterilir; uygulama tarih veya saat uydurmaz."]
+  ]]
+];
+V.help = () => `${backBtn()}<h2>Yardım ve Destek</h2>
+  ${FAQ.map(([t, items]) => `<h3 class="sec" style="margin-top:18px">${esc(t)}</h3>${items.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}`).join("")}
+  <h3 class="sec" style="margin-top:22px">Destek</h3>
+  <div class="card"><p class="sub" style="margin-bottom:12px">Aradığın cevabı bulamadıysan veya bir sorun yaşıyorsan bize mesaj gönder.</p><button class="btn full" data-open="feedback">Geri bildirim ve destek</button></div>`;
+
+// Uygulama içi onay penceresi
+function confirmBox(title, text, okLabel) {
+  return new Promise(res => {
+    const m = document.createElement("div"); m.className = "modal";
+    m.innerHTML = `<div class="mbox" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="sub" style="margin:10px 0 16px;font-size:14px">${esc(text)}</p><div class="grid"><button class="btn ghost" data-m="0">Vazgeç</button><button class="btn" data-m="1">${esc(okLabel)}</button></div></div>`;
+    const done = v => { m.remove(); res(v); };
+    m.addEventListener("click", e => { e.stopPropagation(); const b = e.target.closest("[data-m]"); if (b) done(b.dataset.m === "1"); else if (e.target === m) done(false); });
+    document.body.appendChild(m);
+  });
+}
+
+const GATE = {
+  loading: () => `<div class="gatebox"><div class="logo"><i></i>MOTORSPORT<b>QUIZ</b></div><div class="sub">Yükleniyor…</div></div>`,
+  login: () => `<div class="gatebox"><div class="logo"><i></i>MOTORSPORT<b>QUIZ</b></div><p class="sub" style="margin-bottom:18px">Takvim, etkinlikler ve global sıralama için giriş yap.</p>
+    <button class="btn full" id="googleBtn">Google ile devam et</button>
+    <div class="sub" style="text-align:center;margin:14px 0">veya e-posta ile</div>
+    <input id="email" type="email" placeholder="E-posta adresin" autocomplete="email">
+    <input id="password" type="password" placeholder="Şifren" autocomplete="current-password">
+    <div class="err" id="err"></div>
+    <button class="btn full" id="emailBtn">E-posta ile giriş / kayıt</button></div>`,
+  username: () => `<div class="gatebox"><h2>Kullanıcı adını belirle</h2><p class="sub" style="margin-bottom:12px">Motorsport Quiz içerisinde kullanacağın kullanıcı adını oluştur.</p>
+    <input id="usernameInput" type="text" placeholder="Kullanıcı adın (1-16 karakter)" maxlength="16" autocomplete="username">
+    <div class="err" id="err"></div>
+    <button class="btn full" id="saveUsernameBtn">Kullanıcı adını kaydet</button>
+    <button class="btn ghost full" id="logoutBtn" style="margin-top:8px">Çıkış yap</button></div>`
+};
+
+/* ====== RENDER + OLAYLAR ====== */
+function render() {
+  const gate = !authReady || profileLoading ? "loading" : !user ? "login" : needsUsername() ? "username" : "";
+  document.body.classList.toggle("gate", !!gate);
+  if (gate) { $("#app").innerHTML = GATE[gate](); return; }
+  if (!V[view]) { view = "home"; ctx = {}; }
+  const navOf = { series: "home", seriesCal: "home", weekend: "home", settings: "profile", setAccount: "profile", setTheme: "profile", achievements: "profile", feedback: "profile", help: "profile" }[view] || view;
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === navOf));
+  $("#app").innerHTML = V[view]();
+  tick(); tickNext();
+}
+// Gezinme: tarayıcı/telefon geri tuşu da çalışsın diye history kullanılır
+function navTo(v, c = {}) { view = v; ctx = c; play = null; history.pushState({ view, ctx }, ""); render(); window.scrollTo(0, 0); }
+function go(v) {
+  const same = view === v && !Object.keys(ctx).length;
+  view = v; ctx = {}; play = null;
+  if (!same) history.pushState({ view, ctx }, "");
+  render(); window.scrollTo(0, 0);
+}
+window.addEventListener("popstate", e => {
+  const st = e.state || { view: "home", ctx: {} };
+  view = V[st.view] ? st.view : "home"; ctx = st.ctx || {}; play = null;
+  render(); window.scrollTo(0, 0);
+});
+if (history.state && V[history.state.view]) { view = history.state.view; ctx = history.state.ctx || {}; }
+else history.replaceState({ view: "home", ctx: {} }, "");
+function tick() {
+  document.querySelectorAll(".cdn").forEach(el => {
+    const n = Date.now(), s = +el.dataset.s, e = +el.dataset.e;
+    el.className = "cdn";
+    if (n < s) {
+      const t = Math.floor((s - n) / 1e3), d = Math.floor(t / 86400), p = v => String(v).padStart(2, "0");
+      el.textContent = el.dataset.nt === "1" ? "Başlama saati belli değil" : (d ? d + "g " : "") + p(Math.floor(t % 86400 / 3600)) + ":" + p(Math.floor(t % 3600 / 60)) + ":" + p(t % 60);
+    } else if (n < e) { el.textContent = "● Yarış sürüyor (tahmini)"; el.classList.add("live"); }
+    else { el.textContent = "Tamamlandı"; el.classList.add("end"); }
+  });
+}
+function tickNext() {
+  document.querySelectorAll(".nsc").forEach(el => {
+    let j; try { j = JSON.parse(el.dataset.j); } catch { return; }
+    const n = Date.now(), nx = j.find(x => x[0] > n);
+    el.innerHTML = nx
+      ? `<div class="sub" style="margin-top:10px">Sıradaki seans: <b>${esc(nx[1])}</b></div><div class="cdn">${cdText(nx[0] - n)}</div>`
+      : `<div class="cdn end" style="margin-top:10px">Bu hafta sonunun tüm seansları başladı</div>`;
+  });
+}
+setInterval(() => { tick(); tickNext(); }, 1000);
+// Seans durumları (Sıradaki / Başladı) için sayfayı dakikada bir yenile
+setInterval(() => { if (user && ["series", "weekend", "seriesCal"].includes(view)) render(); }, 60000);
+
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button, [data-race], [data-wk]"); if (!t) return;
+  if (t.dataset.back) return history.back();
+  if (t.dataset.open) return navTo(t.dataset.open);
+  if (t.dataset.themeSet) { applyTheme(t.dataset.themeSet); return render(); }
+  if (t.dataset.logout) {
+    if (await confirmBox("Hesaptan çıkış yap", "Hesabından çıkış yapılacak. Kayıtlı verilerin silinmez, tekrar giriş yaptığında devam edersin.", "Çıkış yap")) await logout();
+    return;
+  }
+  if (t.id === "pwBtn") return changePassword(t);
+  if (t.id === "fbBtn") return sendFeedback(t);
+  if (t.dataset.series) return navTo("series", { series: t.dataset.series });
+  if (t.dataset.sc) return navTo("seriesCal", { series: t.dataset.sc, season: t.dataset.season });
+  if (t.dataset.wk) return navTo("weekend", { race: t.dataset.wk, series: ctx.series });
+  if (t.dataset.season) { ctx = { ...ctx, season: t.dataset.season }; history.replaceState({ view, ctx }, ""); return render(); }
+  if (t.dataset.v) return go(t.dataset.v);
+  if (t.id === "hdrUser") return go("profile");
+  if (t.dataset.sf) { sFilter = t.dataset.sf; view = "calendar"; render(); return; }
+  if (t.dataset.st) { stFilter = t.dataset.st; return render(); }
+  if (t.dataset.race) { openRace = openRace === t.dataset.race ? null : t.dataset.race; return render(); }
+  if (t.dataset.reload) return loadRaces();
+  if (t.dataset.pick) return $("#" + t.dataset.pick).click();
+  if (t.id === "googleBtn") return googleLogin(t);
+  if (t.id === "emailBtn") return emailLogin();
+  if (t.id === "saveUsernameBtn") return saveUsername(t);
+  if (t.id === "logoutBtn") return logout();
+  if (t.dataset.car) {
+    const id = t.dataset.car;
+    owned = owned.includes(id) ? owned.filter(x => x !== id) : [...owned, id];
+    ls.set("mq_cars", owned); saveUser({ collection: owned }); render(); return;
+  }
+  if (t.dataset.join) {
+    const ev = weekEvents().find(x => x.id === t.dataset.join);
+    if (!ev || joined(ev.id)) return;
+    play = { ev, i: 0, score: 0, lock: false }; render(); window.scrollTo(0, 0); return;
+  }
+  if (t.dataset.pa !== undefined && play && !play.lock) {
+    play.lock = true;
+    const q = QUIZ[play.i], a = +t.dataset.pa;
+    document.querySelectorAll(".opt").forEach((b, i) => { b.disabled = true; if (i === q.a) b.classList.add("ok"); else if (i === a) b.classList.add("no"); });
+    if (a === q.a) play.score++;
+    setTimeout(() => {
+      if (!play) return;
+      play.i++; play.lock = false;
+      if (play.i >= QUIZ.length) finishPlay(); else render();
+    }, 900);
+  }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "fileAvatar") { uploadImg(e.target.files[0], "avatar"); e.target.value = ""; }
+  if (e.target.id === "fileBanner") { uploadImg(e.target.files[0], "banner"); e.target.value = ""; }
+});
+document.addEventListener("input", e => { if (e.target.id === "fbMsg") { const c = $("#fbCnt"); if (c) c.textContent = e.target.value.length; } });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  if (e.target.id === "password" || e.target.id === "email") emailLogin();
+  if (e.target.id === "usernameInput") $("#saveUsernameBtn")?.click();
+});
+
+renderHdr(); render();
+</script>
+</body>
+</html>
