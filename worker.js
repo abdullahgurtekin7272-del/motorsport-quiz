@@ -4,27 +4,74 @@ import {
     getF2Schedule
 } from "./api/routes/f2.js";
 
+const ALLOWED_ORIGIN = "https://" + "motorsport-quiz.web.app";
+
+function jsonResponse(data, status, origin) {
+    const headers = {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Methods": "GET, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Vary": "Origin"
+    };
+
+    if (origin === ALLOWED_ORIGIN) {
+        headers["Access-Control-Allow-Origin"] = ALLOWED_ORIGIN;
+    }
+
+    return new Response(JSON.stringify(data), {
+        status,
+        headers
+    });
+}
+
 export default {
     async fetch(request) {
-        const url = new URL(request.url);
-        const path = url.pathname;
+        const origin = request.headers.get("Origin");
 
-        if (path === "/") {
-            return Response.json({
-                status: "success",
-                message: "Motorsport Quiz API is running!"
+        if (request.method === "OPTIONS") {
+            return new Response(null, {
+                status: 204,
+                headers: {
+                    "Access-Control-Allow-Origin":
+                        origin === ALLOWED_ORIGIN ? ALLOWED_ORIGIN : "null",
+                    "Access-Control-Allow-Methods": "GET, OPTIONS",
+                    "Access-Control-Allow-Headers": "Content-Type",
+                    "Access-Control-Max-Age": "86400",
+                    "Vary": "Origin"
+                }
             });
         }
 
-        if (path === "/api/f2/status") {
-            return Response.json(getF2Status());
+        const url = new URL(request.url);
+        const path = url.pathname;
+
+        if (request.method !== "GET") {
+            return jsonResponse({
+                status: "error",
+                message: "Method not allowed."
+            }, 405, origin);
         }
 
-        const calendarMatch = path.match(/^\/api\/f2\/calendar\/(\d{4})$/);
+        if (path === "/") {
+            return jsonResponse({
+                status: "success",
+                message: "Motorsport Quiz API is running!"
+            }, 200, origin);
+        }
+
+        if (path === "/api/f2/status") {
+            return jsonResponse(getF2Status(), 200, origin);
+        }
+
+        const calendarMatch = path.match(
+            /^\/api\/f2\/calendar\/(\d{4})$/
+        );
 
         if (calendarMatch) {
-            return Response.json(
-                getF2Calendar(Number(calendarMatch[1]))
+            return jsonResponse(
+                getF2Calendar(Number(calendarMatch[1])),
+                200,
+                origin
             );
         }
 
@@ -33,14 +80,16 @@ export default {
         );
 
         if (scheduleMatch) {
-            return Response.json(
-                getF2Schedule(scheduleMatch[1], scheduleMatch[2])
+            return jsonResponse(
+                getF2Schedule(scheduleMatch[1], scheduleMatch[2]),
+                200,
+                origin
             );
         }
 
-        return Response.json({
+        return jsonResponse({
             status: "error",
             message: "Not found."
-        }, { status: 404 });
+        }, 404, origin);
     }
 };
